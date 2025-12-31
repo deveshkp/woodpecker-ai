@@ -1,0 +1,5 @@
+fastapi==0.115.12
+uvicorn[standard]==0.34.0
+websockets==14.2
+confluent-kafka==2.8.0
+python-dotenv==1.0.1

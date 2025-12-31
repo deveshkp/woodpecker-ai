@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Woodpecker AI - Finds Hidden Hotspots in Power Lines</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+            overflow: hidden;
+        }
+
+        #app {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header */
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 20px 30px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            z-index: 1000;
+        }
+
+        .header-content {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .logo-icon {
+            font-size: 32px;
+        }
+
+        .logo-text h1 {
+            font-size: 24px;
+            font-weight: 700;
+            color: #667eea;
+            margin-bottom: 2px;
+        }
+
+        .logo-text p {
+            font-size: 13px;
+            color: #666;
+        }
+
+        .status {
+            display: flex;
+            gap: 30px;
+        }
+
+        .status-item {
+            text-align: center;
+        }
+
+        .status-value {
+            font-size: 28px;
+            font-weight: 700;
+            color: #667eea;
+        }
+
+        .status-label {
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .status-item.hotspot .status-value {
+            color: #f56565;
+        }
+
+        .status-item.risk .status-value {
+            color: #ed8936;
+        }
+
+        /* Connection status */
+        .connection {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: #666;
+        }
+
+        .connection-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #48bb78;
+            animation: pulse 2s infinite;
+        }
+
+        .connection-dot.disconnected {
+            background: #f56565;
+            animation: none;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* Main content */
+        .main-content {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1fr 400px;
+            gap: 20px;
+            padding: 20px;
+            overflow: hidden;
+        }
+
+        /* Map */
+        .map-panel {
+            background: white;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.15);
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Events panel */
+        .events-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.15);
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+
+        .panel-title {
+            font-size: 18px;
+            font-weight: 700;
+            color: #2d3748;
+        }
+
+        .panel-badge {
+            background: #667eea;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        /* Events list */
+        .events-list {
+            max-height: calc(100vh - 300px);
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .event-card {
+            background: white;
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 15px;
+            transition: all 0.3s ease;
+            cursor: pointer;
+        }
+
+        .event-card:hover {
+            border-color: #667eea;
+            transform: translateX(5px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.2);
+        }
+
+        .event-card.hotspot {
+            border-color: #f56565;
+            background: linear-gradient(135deg, #fff5f5 0%, #ffffff 100%);
+        }
+
+        .event-card.hotspot:hover {
+            border-color: #e53e3e;
+        }
+
+        .event-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .event-type {
+            font-weight: 700;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .event-type.hotspot {
+            color: #f56565;
+        }
+
+        .event-type.normal {
+            color: #48bb78;
+        }
+
+        .risk-badge {
+            padding: 4px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .risk-high {
+            background: #fed7d7;
+            color: #c53030;
+        }
+
+        .risk-medium {
+            background: #feebc8;
+            color: #c05621;
+        }
+
+        .risk-low {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .event-details {
+            font-size: 13px;
+            color: #4a5568;
+            line-height: 1.6;
+        }
+
+        .event-meta {
+            display: flex;
+            gap: 15px;
+            margin-top: 8px;
+            font-size: 11px;
+            color: #718096;
+        }
+
+        .event-action {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #e2e8f0;
+            font-size: 12px;
+            color: #4a5568;
+            font-weight: 600;
+        }
+
+        .event-uuid {
+            margin-top: 8px;
+            padding: 8px;
+            background: #f7fafc;
+            border-radius: 6px;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+            color: #4a5568;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .uuid-text {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .uuid-actions {
+            display: flex;
+            gap: 8px;
+        }
+
+        .uuid-btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .uuid-btn:hover {
+            background: #5a67d8;
+            transform: translateY(-1px);
+        }
+
+        /* Drone icon */
+        .drone-marker {
+            font-size: 40px;
+            animation: droneFloat 2s ease-in-out infinite;
+            filter: drop-shadow(0 4px 8px rgba(0,0,0,0.4));
+        }
+
+        @keyframes droneFloat {
+            0%, 100% { 
+                transform: translateY(0px) rotate(-5deg); 
+            }
+            50% { 
+                transform: translateY(-8px) rotate(5deg); 
+            }
+        }
+
+        /* Drone trail */
+        .drone-trail {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background: rgba(102, 126, 234, 0.6);
+            border-radius: 50%;
+            pointer-events: none;
+            animation: trailFade 2s ease-out forwards;
+        }
+
+        @keyframes trailFade {
+            0% {
+                opacity: 1;
+                transform: scale(1);
+            }
+            100% {
+                opacity: 0;
+                transform: scale(0.5);
+            }
+        }
+
+        /* Pin drop animation */
+        @keyframes pinDrop {
+            0% {
+                transform: translateY(-50px) scale(0);
+                opacity: 0;
+            }
+            50% {
+                transform: translateY(5px) scale(1.2);
+            }
+            100% {
+                transform: translateY(0) scale(1);
+                opacity: 1;
+            }
+        }
+
+        .pin-drop {
+            animation: pinDrop 0.6s ease-out;
+        }
+
+        /* Trace modal */
+        .trace-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 10000;
+            animation: fadeIn 0.3s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .trace-content {
+            background: white;
+            border-radius: 16px;
+            padding: 30px;
+            max-width: 800px;
+            max-height: 80vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            animation: slideUp 0.3s;
+        }
+
+        @keyframes slideUp {
+            from { transform: translateY(50px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .trace-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+
+        .trace-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: #2d3748;
+        }
+
+        .close-btn {
+            background: #f56565;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .close-btn:hover {
+            background: #e53e3e;
+        }
+
+        .trace-section {
+            margin-bottom: 20px;
+        }
+
+        .trace-section-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #667eea;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .trace-data {
+            background: #f7fafc;
+            border-radius: 8px;
+            padding: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            color: #2d3748;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+
+        .trace-timeline {
+            position: relative;
+            padding-left: 30px;
+        }
+
+        .trace-timeline::before {
+            content: '';
+            position: absolute;
+            left: 10px;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: #cbd5e0;
+        }
+
+        .trace-step {
+            position: relative;
+            margin-bottom: 20px;
+        }
+
+        .trace-step::before {
+            content: '';
+            position: absolute;
+            left: -25px;
+            top: 5px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #667eea;
+            border: 3px solid white;
+            box-shadow: 0 0 0 2px #667eea;
+        }
+
+        .trace-step-title {
+            font-weight: 700;
+            color: #2d3748;
+            margin-bottom: 5px;
+        }
+
+        .trace-step-topic {
+            color: #667eea;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+        }
+
+        /* Empty state */
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #718096;
+        }
+
+        .empty-icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+            opacity: 0.5;
+        }
+
+        /* Scrollbar */
+        .events-list::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .events-list::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+
+        .events-list::-webkit-scrollbar-thumb {
+            background: #cbd5e0;
+            border-radius: 10px;
+        }
+
+        .events-list::-webkit-scrollbar-thumb:hover {
+            background: #a0aec0;
+        }
+
+        /* Animations */
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .event-card {
+            animation: slideIn 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- Header -->
+        <div class="header">
+            <div class="header-content">
+                <div class="logo">
+                    <div class="logo-icon">⚡</div>
+                    <div class="logo-text">
+                        <h1>🪶 Woodpecker AI</h1>
+                        <p>Finds Hidden Hotspots in Power Lines</p>
+                    </div>
+                </div>
+                
+                <div class="status">
+                    <div class="status-item">
+                        <div class="status-value">{{ stats.total_events }}</div>
+                        <div class="status-label">Total Events</div>
+                    </div>
+                    <div class="status-item hotspot">
+                        <div class="status-value">{{ stats.hotspots_detected }}</div>
+                        <div class="status-label">Hotspots</div>
+                    </div>
+                    <div class="status-item risk">
+                        <div class="status-value">{{ stats.avg_risk_score.toFixed(0) }}</div>
+                        <div class="status-label">Avg Risk</div>
+                    </div>
+                </div>
+                
+                <div class="connection">
+                    <div :class="['connection-dot', { disconnected: !connected }]"></div>
+                    <span>{{ connected ? 'Live' : 'Disconnected' }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <!-- Map Panel -->
+            <div class="map-panel">
+                <div id="map"></div>
+            </div>
+
+            <!-- Events Panel -->
+            <div class="events-panel">
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">🔍 AI Detections</div>
+                        <div class="panel-badge">{{ events.length }} Events</div>
+                    </div>
+                    
+                    <div v-if="events.length === 0" class="empty-state">
+                        <div class="empty-icon">📡</div>
+                        <p>Waiting for anomaly detections...</p>
+                        <p style="font-size: 12px; margin-top: 10px;">Run the AI consumer to see live results</p>
+                    </div>
+                    
+                    <div v-else class="events-list">
+                        <div v-for="event in events" 
+                             :key="event.event_id"
+                             :class="['event-card', event.defect_type]"
+                             @click="focusEvent(event)">
+                            <div class="event-header">
+                                <span :class="['event-type', event.defect_type]">
+                                    {{ event.defect_type === 'hotspot' ? '🔥 HOTSPOT' : '✅ Normal' }}
+                                </span>
+                                <span :class="['risk-badge', getRiskClass(event.risk_score)]">
+                                    Risk: {{ event.risk_score }}
+                                </span>
+                            </div>
+                            <div class="event-details">
+                                {{ event.explanation }}
+                            </div>
+                            <div class="event-meta">
+                                <span>🌡️ {{ event.temp_delta }}°C</span>
+                                <span>📍 {{ event.lat.toFixed(4) }}, {{ event.lon.toFixed(4) }}</span>
+                                <span>🤖 {{ event.drone_id }}</span>
+                            </div>
+                            <div v-if="event.action" class="event-action">
+                                ⚠️ {{ event.action }}
+                            </div>
+                            <div class="event-uuid">
+                                <span class="uuid-text" :title="event.event_id">
+                                    🔖 {{ event.event_id.substring(0, 24) }}...
+                                </span>
+                                <div class="uuid-actions">
+                                    <button class="uuid-btn" @click.stop="copyUUID(event.event_id)">
+                                        📋 Copy
+                                    </button>
+                                    <button class="uuid-btn" @click.stop="traceEvent(event)">
+                                        🔍 Trace
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Trace Modal -->
+        <div v-if="traceModal.show" class="trace-modal" @click="closeTrace">
+            <div class="trace-content" @click.stop>
+                <div class="trace-header">
+                    <div class="trace-title">🔍 Event Trace</div>
+                    <button class="close-btn" @click="closeTrace">Close</button>
+                </div>
+
+                <div class="trace-section">
+                    <div class="trace-section-title">Event UUID</div>
+                    <div class="trace-data">{{ traceModal.event.event_id }}</div>
+                </div>
+
+                <div class="trace-section">
+                    <div class="trace-section-title">Event Journey Through Topics</div>
+                    <div class="trace-timeline">
+                        <div class="trace-step">
+                            <div class="trace-step-title">1️⃣ Simulator Generated</div>
+                            <div class="trace-step-topic">Topic: gridpulse.frames</div>
+                            <div class="trace-data" style="margin-top: 8px;">
+{
+  "event_id": "{{ traceModal.event.event_id }}",
+  "drone_id": "{{ traceModal.event.drone_id }}",
+  "ts": {{ traceModal.event.ts }},
+  "lat": {{ traceModal.event.lat }},
+  "lon": {{ traceModal.event.lon }},
+  "ambient_temp": {{ traceModal.event.ambient_temp || 'N/A' }},
+  "max_temp": {{ traceModal.event.max_temp || 'N/A' }},
+  "image_url": "..."
+}
+                            </div>
+                        </div>
+
+                        <div class="trace-step">
+                            <div class="trace-step-title">2️⃣ Flink Enriched</div>
+                            <div class="trace-step-topic">Topic: gridpulse.enriched</div>
+                            <div class="trace-data" style="margin-top: 8px;">
+Added: temp_delta = {{ traceModal.event.temp_delta }}°C
+(max_temp - ambient_temp)
+                            </div>
+                        </div>
+
+                        <div class="trace-step">
+                            <div class="trace-step-title">3️⃣ AI Analyzed</div>
+                            <div class="trace-step-topic">Topic: gridpulse.anomalies</div>
+                            <div class="trace-data" style="margin-top: 8px;">
+{
+  "event_id": "{{ traceModal.event.event_id }}",
+  "defect_type": "{{ traceModal.event.defect_type }}",
+  "risk_score": {{ traceModal.event.risk_score }},
+  "explanation": "{{ traceModal.event.explanation }}",
+  "action": "{{ traceModal.event.action }}"
+}
+                            </div>
+                        </div>
+
+                        <div class="trace-step">
+                            <div class="trace-step-title">4️⃣ Dashboard Displayed</div>
+                            <div class="trace-step-topic">WebSocket: ws://localhost:8000/ws/stream</div>
+                            <div class="trace-data" style="margin-top: 8px;">
+Displayed on map at: ({{ traceModal.event.lat }}, {{ traceModal.event.lon }})
+Status: {{ traceModal.event.defect_type === 'hotspot' ? '🔥 HOTSPOT' : '✅ Normal' }}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="trace-section">
+                    <div class="trace-section-title">Kafka Consumer Commands</div>
+                    <div class="trace-data">
+# View in gridpulse.frames
+kafka-console-consumer --topic gridpulse.frames \\
+  --from-beginning | grep "{{ traceModal.event.event_id }}"
+
+# View in gridpulse.anomalies
+kafka-console-consumer --topic gridpulse.anomalies \\
+  --from-beginning | grep "{{ traceModal.event.event_id }}"
+
+# Python tool
+python tools/kafka_consumer_test.py --filter "{{ traceModal.event.event_id }}"
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp } = Vue;
+
+        createApp({
+            data() {
+                return {
+                    connected: false,
+                    ws: null,
+                    map: null,
+                    markers: {},
+                    droneMarker: null,
+                    droneTrail: null,
+                    trailPoints: [],
+                    dronePosition: null,
+                    stats: {
+                        total_events: 0,
+                        hotspots_detected: 0,
+                        avg_risk_score: 0
+                    },
+                    events: [],
+                    traceModal: {
+                        show: false,
+                        event: {}
+                    }
+                }
+            },
+        mounted() {
+            this.initMap();
+            this.loadHistoricalEvents();
+            this.connectWebSocket();
+        },
+            methods: {
+                initMap() {
+                    // Initialize Leaflet map centered on NYC
+                    this.map = L.map('map').setView([40.7580, -73.9855], 14);
+                    
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        attribution: '© OpenStreetMap contributors'
+                    }).addTo(this.map);
+
+                    // Add drone marker with larger, more visible icon
+                    const droneIcon = L.divIcon({
+                        className: 'custom-drone-icon',
+                        html: `<div class="drone-marker" style="
+                            font-size: 48px; 
+                            text-shadow: 0 4px 12px rgba(0,0,0,0.5);
+                            filter: drop-shadow(0 0 8px rgba(102, 126, 234, 0.8));
+                        ">🚁</div>`,
+                        iconSize: [48, 48],
+                        iconAnchor: [24, 24]
+                    });
+
+                    this.droneMarker = L.marker([40.7580, -73.9855], { 
+                        icon: droneIcon,
+                        zIndexOffset: 2000 
+                    }).addTo(this.map);
+                    
+                    this.droneMarker.bindPopup('<b>🚁 Drone GRID-001</b><br>Ready to scan power lines...');
+                    this.droneMarker.openPopup();
+                    
+                    // Store trail polyline
+                    this.droneTrail = L.polyline([], {
+                        color: '#667eea',
+                        weight: 3,
+                        opacity: 0.6,
+                        smoothFactor: 1,
+                        dashArray: '5, 10'
+                    }).addTo(this.map);
+                    
+                    this.trailPoints = [];
+                },
+                
+                async loadHistoricalEvents() {
+                // Load historical events when page loads/refreshes
+                console.log('📥 Loading historical events...');
+                try {
+                    const response = await fetch('http://localhost:8000/api/events');
+                    const data = await response.json();
+                    
+                    console.log(`📦 Loaded ${data.events.length} events, ${data.anomalies.length} anomalies`);
+                    
+                    // Process historical drone movements (don't animate, just show trail)
+                    if (data.events.length > 0) {
+                        const lastEvent = data.events[data.events.length - 1];
+                        // Move drone to last position instantly
+                        if (this.droneMarker) {
+                            this.droneMarker.setLatLng([lastEvent.lat, lastEvent.lon]);
+                            this.map.setView([lastEvent.lat, lastEvent.lon], 14);
+                        }
+                        
+                        // Build trail from all events
+                        this.trailPoints = data.events.map(e => [e.lat, e.lon]);
+                        if (this.droneTrail) {
+                            this.droneTrail.setLatLngs(this.trailPoints);
+                        }
+                    }
+                    
+                    // Process historical anomalies (add to list and map)
+                    for (const anomaly of data.anomalies) {
+                        this.handleAnomaly(anomaly);
+                    }
+                    
+                    console.log('✅ Historical events loaded');
+                } catch (error) {
+                    console.error('❌ Failed to load historical events:', error);
+                }
+            },
+            
+            connectWebSocket() {
+                    this.ws = new WebSocket('ws://localhost:8000/ws/stream');
+                    
+                    this.ws.onopen = () => {
+                        console.log('✅ WebSocket connected');
+                        this.connected = true;
+                    };
+                    
+                    this.ws.onmessage = (event) => {
+                        const message = JSON.parse(event.data);
+                        
+                        if (message.type === 'stats') {
+                            this.stats = message.data;
+                        } else if (message.type === 'drone_move') {
+                            // Drone movement event (all events from frames)
+                            this.handleDroneMove(message.data);
+                        } else if (message.type === 'anomaly') {
+                            // AI detection result
+                            this.handleAnomaly(message.data);
+                        }
+                    };
+                    
+                    this.ws.onclose = () => {
+                        console.log('❌ WebSocket disconnected');
+                        this.connected = false;
+                        setTimeout(() => this.connectWebSocket(), 3000);
+                    };
+                    
+                    this.ws.onerror = (error) => {
+                        console.error('WebSocket error:', error);
+                    };
+                    
+                    // Send ping every 20s to keep connection alive
+                    setInterval(() => {
+                        if (this.ws.readyState === WebSocket.OPEN) {
+                            this.ws.send('ping');
+                        }
+                    }, 20000);
+                },
+                
+                handleDroneMove(event) {
+                    // Move drone to event location (all events)
+                    this.moveDrone(event.lat, event.lon);
+                    
+                    // Update drone popup with current status
+                    if (this.droneMarker) {
+                        const temp_delta = event.temp_delta || 0;
+                        const status = temp_delta > 25 ? '🔥 Scanning hotspot' : '✅ Normal scan';
+                        this.droneMarker.setPopupContent(`
+                            <b>🚁 Drone ${event.drone_id}</b><br>
+                            ${status}<br>
+                            Temp Delta: ${temp_delta.toFixed(1)}°C<br>
+                            Location: ${event.lat.toFixed(4)}, ${event.lon.toFixed(4)}
+                        `);
+                    }
+                },
+
+                handleAnomaly(anomaly) {
+                    // Add to events list (newest first)
+                    this.events.unshift(anomaly);
+                    
+                    // Keep only last 50 events
+                    if (this.events.length > 50) {
+                        this.events.pop();
+                    }
+                    
+                    // Add marker to map (drone already moved via drone_move event)
+                    this.addMarker(anomaly);
+                },
+
+                moveDrone(lat, lon) {
+                    // Smooth drone movement with trail
+                    if (this.droneMarker) {
+                        const currentPos = this.droneMarker.getLatLng();
+                        const newPos = L.latLng(lat, lon);
+                        
+                        // Add to trail
+                        this.trailPoints.push([lat, lon]);
+                        
+                        // Keep only last 20 points
+                        if (this.trailPoints.length > 20) {
+                            this.trailPoints.shift();
+                        }
+                        
+                        // Update trail polyline
+                        if (this.droneTrail) {
+                            this.droneTrail.setLatLngs(this.trailPoints);
+                        }
+                        
+                        // Animate drone movement
+                        const steps = 30;
+                        let step = 0;
+                        
+                        const animate = () => {
+                            step++;
+                            const progress = step / steps;
+                            
+                            // Ease-in-out for smooth movement
+                            const easeProgress = progress < 0.5 
+                                ? 2 * progress * progress 
+                                : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+                            
+                            const currentLat = currentPos.lat + (newPos.lat - currentPos.lat) * easeProgress;
+                            const currentLon = currentPos.lng + (newPos.lng - currentPos.lng) * easeProgress;
+                            
+                            this.droneMarker.setLatLng([currentLat, currentLon]);
+                            
+                            if (step < steps) {
+                                requestAnimationFrame(animate);
+                            } else {
+                                // Pan map to follow drone (smoothly)
+                                this.map.panTo([lat, lon], {
+                                    animate: true,
+                                    duration: 0.5
+                                });
+                            }
+                        };
+                        
+                        animate();
+                    }
+                },
+                
+                addMarker(anomaly) {
+                    const lat = anomaly.lat;
+                    const lon = anomaly.lon;
+                    const isHotspot = anomaly.defect_type === 'hotspot';
+                    
+                    // Custom icon with pin drop animation
+                    const icon = L.divIcon({
+                        className: 'custom-marker pin-drop',
+                        html: `<div style="
+                            background: ${isHotspot ? '#f56565' : '#48bb78'};
+                            width: 24px;
+                            height: 24px;
+                            border-radius: 50%;
+                            border: 4px solid white;
+                            box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+                            position: relative;
+                        ">
+                            <div style="
+                                position: absolute;
+                                bottom: -8px;
+                                left: 50%;
+                                transform: translateX(-50%);
+                                width: 0;
+                                height: 0;
+                                border-left: 6px solid transparent;
+                                border-right: 6px solid transparent;
+                                border-top: 8px solid ${isHotspot ? '#f56565' : '#48bb78'};
+                            "></div>
+                        </div>`,
+                        iconSize: [24, 32],
+                        iconAnchor: [12, 32]
+                    });
+                    
+                    const marker = L.marker([lat, lon], { icon })
+                        .addTo(this.map)
+                        .bindPopup(`
+                            <div style="min-width: 200px;">
+                                <b>${isHotspot ? '🔥 HOTSPOT DETECTED' : '✅ Normal Reading'}</b><br>
+                                <hr style="margin: 8px 0; border: none; border-top: 1px solid #e2e8f0;">
+                                <b>Risk Score:</b> ${anomaly.risk_score}/100<br>
+                                <b>Temp Delta:</b> ${anomaly.temp_delta}°C<br>
+                                <b>Location:</b> ${lat.toFixed(4)}, ${lon.toFixed(4)}<br>
+                                <b>Drone:</b> ${anomaly.drone_id}<br>
+                                <hr style="margin: 8px 0; border: none; border-top: 1px solid #e2e8f0;">
+                                <b>Analysis:</b><br>
+                                ${anomaly.explanation.substring(0, 120)}...<br>
+                                <hr style="margin: 8px 0; border: none; border-top: 1px solid #e2e8f0;">
+                                <b>UUID:</b><br>
+                                <code style="font-size: 9px; word-break: break-all;">${anomaly.event_id}</code>
+                            </div>
+                        `);
+                    
+                    this.markers[anomaly.event_id] = marker;
+                    
+                    // Auto-open popup for hotspots
+                    if (isHotspot) {
+                        setTimeout(() => {
+                            marker.openPopup();
+                        }, 600);
+                    }
+                },
+                
+                focusEvent(event) {
+                    const marker = this.markers[event.event_id];
+                    if (marker) {
+                        this.map.setView([event.lat, event.lon], 15);
+                        marker.openPopup();
+                    }
+                },
+                
+                getRiskClass(score) {
+                    if (score >= 70) return 'risk-high';
+                    if (score >= 40) return 'risk-medium';
+                    return 'risk-low';
+                },
+
+                copyUUID(uuid) {
+                    navigator.clipboard.writeText(uuid).then(() => {
+                        alert('✅ UUID copied to clipboard!\n\n' + uuid);
+                    }).catch(() => {
+                        prompt('Copy this UUID:', uuid);
+                    });
+                },
+
+                traceEvent(event) {
+                    this.traceModal.event = event;
+                    this.traceModal.show = true;
+                },
+
+                closeTrace() {
+                    this.traceModal.show = false;
+                }
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+# GridPulse AI - Simulator Configuration
+
+# Simulator Settings
+simulator:
+  # Event generation rate (events per second)
+  event_rate: 10
+  
+  # Total runtime in seconds (for demo)
+  runtime_seconds: 90
+  
+  # Drone identifier
+  drone_id: "GRID-001"
+  
+  # Hotspot simulation
+  hotspot_probability: 0.15  # 15% chance of random hotspot
+  hotspot_image: "wpi_12.png"  # Designated hotspot image for testing
+  
+  # Flight path
+  start_latitude: 40.7580
+  start_longitude: -73.9855
+  
+# Image Configuration
+images:
+  total_count: 34
+  filename_pattern: "wpi_{index}.png"
+  
+# Kafka Configuration (can override .env)
+kafka:
+  # Leave empty to use .env values
+  bootstrap_servers: ""
+  api_key: ""
+  api_secret: ""
+  topic_frames: "gridpulse.frames"
+
+# GCS Configuration (can override .env)
+gcs:
+  bucket_name: "wp-ai-bucket"
+  image_prefix: "photos/thermal_images"
+  signed_url_expiration: 3600  # 1 hour
+
+# Logging
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+  show_events: true  # Print each event to console
+  show_stats: true   # Print statistics

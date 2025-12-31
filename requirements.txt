@@ -1,0 +1,19 @@
+# Kafka
+confluent-kafka==2.3.0
+kafka-python==2.0.2
+
+# Google Cloud
+google-cloud-storage==2.14.0
+google-cloud-bigquery==3.14.1
+google-cloud-aiplatform==1.38.1
+
+# Environment & Configuration
+python-dotenv==1.0.0
+
+# Utilities
+requests==2.31.0
+uuid==1.30
+
+# Testing
+pytest==7.4.3
+pytest-asyncio==0.21.1
